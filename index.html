@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Khushi's Skull Agent - Interactive 3D HUD</title>
+  
+  <!-- Modern Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Inter:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+  <!-- Three.js and MediaPipe Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+  
+  <style>
+    :root {
+      --primary-color: #00f0ff;
+      --secondary-color: #bd00ff;
+      --accent-green: #39ff14;
+      --accent-red: #ff3131;
+      --bg-dark: #07070c;
+      --panel-bg: rgba(10, 10, 20, 0.65);
+      --border-glow: rgba(0, 240, 255, 0.3);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg-dark);
+      background-image: 
+        radial-gradient(circle at 10% 20%, rgba(90, 0, 150, 0.15) 0%, transparent 40%),
+        radial-gradient(circle at 90% 80%, rgba(0, 150, 255, 0.12) 0%, transparent 45%);
+      font-family: 'Inter', sans-serif;
+      color: #e2e8f0;
+      user-select: none;
+    }
+
+    /* --- Loading overlay --- */
+    #loading-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: #040408;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      transition: opacity 0.8s ease-in-out;
+    }
+
+    .loader-ring {
+      width: 80px;
+      height: 80px;
+      border: 4px solid rgba(0, 240, 255, 0.1);
+      border-top: 4px solid var(--primary-color);
+      border-radius: 50%;
+      animation: spin 1.5s linear infinite;
+      box-shadow: 0 0 15px var(--border-glow);
+      margin-bottom: 24px;
+    }
+
+    .loader-text {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 18px;
+      letter-spacing: 4px;
+      color: var(--primary-color);
+      text-shadow: 0 0 8px rgba(0, 240, 255, 0.5);
+      animation: pulse 2s infinite ease-in-out;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.6; }
+      50% { opacity: 1; }
+    }
+
+    /* --- Header & Branding --- */
+    header {
+      position: absolute;
+      top: 25px;
+      left: 30px;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .system-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 3px;
+      background: linear-gradient(90deg, #fff 30%, var(--primary-color) 70%, var(--secondary-color));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 20px rgba(0, 240, 255, 0.2);
+    }
+
+    .system-subtitle {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      letter-spacing: 5px;
+      color: rgba(255, 255, 255, 0.4);
+      margin-top: 4px;
+      text-transform: uppercase;
+    }
+
+    /* --- Control Panel (Glassmorphism) --- */
+    .glass-panel {
+      position: absolute;
+      top: 95px;
+      left: 30px;
+      width: 280px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-left: 3px solid var(--primary-color);
+      border-radius: 6px;
+      padding: 20px;
+      z-index: 10;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+    }
+
+    .panel-section {
+      margin-bottom: 18px;
+    }
+
+    .panel-section:last-child {
+      margin-bottom: 0;
+    }
+
+    .panel-label {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      color: rgba(255, 255, 255, 0.6);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Status Badges */
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-family: 'Orbitron', sans-serif;
+      font-weight: bold;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .status-badge::before {
+      content: '';
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+
+    .status-ok {
+      color: var(--accent-green);
+      background: rgba(57, 255, 20, 0.1);
+    }
+    .status-ok::before {
+      background: var(--accent-green);
+      box-shadow: 0 0 6px var(--accent-green);
+    }
+
+    .status-warn {
+      color: #ffaa00;
+      background: rgba(255, 170, 0, 0.1);
+    }
+    .status-warn::before {
+      background: #ffaa00;
+      box-shadow: 0 0 6px #ffaa00;
+    }
+
+    .status-off {
+      color: var(--accent-red);
+      background: rgba(255, 49, 49, 0.1);
+    }
+    .status-off::before {
+      background: var(--accent-red);
+      box-shadow: 0 0 6px var(--accent-red);
+    }
+
+    .status-grip-pinch {
+      color: var(--secondary-color);
+      background: rgba(189, 0, 255, 0.15);
+      border: 1px solid rgba(189, 0, 255, 0.3);
+    }
+    .status-grip-pinch::before {
+      background: var(--secondary-color);
+      box-shadow: 0 0 8px var(--secondary-color);
+    }
+
+    /* Form Controls */
+    .control-slider {
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      outline: none;
+      -webkit-appearance: none;
+      margin-top: 4px;
+    }
+
+    .control-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--primary-color);
+      cursor: pointer;
+      box-shadow: 0 0 8px var(--primary-color);
+      transition: transform 0.1s;
+    }
+
+    .control-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.3);
+    }
+
+    .btn-toggle {
+      display: block;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      color: #fff;
+      padding: 8px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      font-weight: 500;
+      text-align: center;
+      transition: all 0.2s ease;
+      margin-top: 5px;
+    }
+
+    .btn-toggle:hover {
+      background: rgba(0, 240, 255, 0.15);
+      border-color: var(--primary-color);
+      box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+    }
+
+    .btn-toggle.active {
+      background: rgba(189, 0, 255, 0.2);
+      border-color: var(--secondary-color);
+      box-shadow: 0 0 10px rgba(189, 0, 255, 0.25);
+    }
+
+    /* --- Webcam Viewport HUD --- */
+    .webcam-hud-container {
+      position: absolute;
+      bottom: 25px;
+      right: 30px;
+      width: 200px;
+      height: 150px;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      transition: opacity 0.5s ease, transform 0.5s ease;
+      z-index: 10;
+    }
+
+    .webcam-hud-container.hidden {
+      opacity: 0;
+      transform: translateY(20px);
+      pointer-events: none;
+    }
+
+    #webcam {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1); /* mirror effect */
+      background: #020205;
+    }
+
+    .webcam-scanlines {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(
+        rgba(18, 16, 16, 0) 50%, 
+        rgba(0, 0, 0, 0.25) 50%
+      );
+      background-size: 100% 4px;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    .webcam-border-decors {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      border: 2px solid transparent;
+      z-index: 13;
+      pointer-events: none;
+    }
+
+    /* Cyberpunk corners */
+    .webcam-border-decors::before, .webcam-border-decors::after {
+      content: '';
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-color: var(--primary-color);
+      border-style: solid;
+    }
+
+    /* Top Left corner */
+    .webcam-border-decors::before {
+      top: 4px;
+      left: 4px;
+      border-width: 2px 0 0 2px;
+    }
+
+    /* Bottom Right corner */
+    .webcam-border-decors::after {
+      bottom: 4px;
+      right: 4px;
+      border-width: 0 2px 2px 0;
+    }
+
+    .webcam-tag {
+      position: absolute;
+      top: 6px;
+      left: 10px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 8px;
+      color: var(--primary-color);
+      background: rgba(0, 0, 0, 0.6);
+      padding: 1px 4px;
+      border-radius: 2px;
+      letter-spacing: 1px;
+      z-index: 14;
+    }
+
+    /* --- Help Prompt --- */
+    .interaction-prompt {
+      position: absolute;
+      bottom: 95px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: rgba(255, 255, 255, 0.5);
+      z-index: 10;
+      pointer-events: none;
+      text-align: center;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+      animation: pulse 3s infinite ease-in-out;
+    }
+
+    .interaction-prompt strong {
+      color: var(--primary-color);
+      font-weight: bold;
+    }
+
+    /* --- API Key & Model Configuration Inputs --- */
+    .settings-input, .settings-select {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      color: #fff;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-family: 'Inter', sans-serif;
+      margin-bottom: 6px;
+      outline: none;
+      transition: all 0.2s ease;
+    }
+
+    .settings-input:focus, .settings-select:focus {
+      border-color: var(--primary-color);
+      background: rgba(255, 255, 255, 0.08);
+      box-shadow: 0 0 8px rgba(0, 240, 255, 0.2);
+    }
+    
+    .settings-select option {
+      background: #0f0f1b;
+      color: #fff;
+    }
+
+    /* --- Holographic Subtitles Ticker --- */
+    .speech-bubble-ticker {
+      position: absolute;
+      top: 25px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 500px;
+      max-width: 90%;
+      background: rgba(10, 10, 22, 0.75);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(0, 240, 255, 0.15);
+      border-radius: 8px;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 10;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5), inset 0 0 15px rgba(0, 240, 255, 0.05);
+      transition: all 0.3s ease;
+    }
+    
+    .subtitle-glow {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      border-radius: 8px;
+      box-shadow: 0 0 15px rgba(0, 240, 255, 0.05);
+      pointer-events: none;
+    }
+
+    .subtitle-label {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--secondary-color);
+      letter-spacing: 2px;
+      text-shadow: 0 0 8px rgba(189, 0, 255, 0.4);
+    }
+
+    .subtitle-text {
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: 0.5px;
+      color: #e2e8f0;
+      line-height: 1.4;
+      text-shadow: 0 0 4px rgba(255, 255, 255, 0.1);
+    }
+
+    /* --- Floating Chat Bar --- */
+    .chat-container {
+      position: absolute;
+      bottom: 25px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 500px;
+      max-width: 90%;
+      display: flex;
+      background: rgba(10, 10, 20, 0.85);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(0, 240, 255, 0.2);
+      border-radius: 30px;
+      padding: 6px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 15px rgba(0, 240, 255, 0.1);
+      z-index: 100;
+      transition: all 0.3s ease;
+    }
+    
+    .chat-container:focus-within {
+      border-color: var(--primary-color);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 25px rgba(0, 240, 255, 0.25);
+    }
+
+    .chat-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #fff;
+      padding: 10px 20px;
+      font-size: 14px;
+      font-family: 'Inter', sans-serif;
+    }
+    
+    .chat-input::placeholder {
+      color: rgba(255, 255, 255, 0.4);
+    }
+
+    .chat-submit-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--primary-color);
+      border: none;
+      color: #07070c;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 0 10px var(--primary-color);
+      transition: all 0.2s ease;
+    }
+
+    .chat-submit-btn:hover {
+      background: #fff;
+      box-shadow: 0 0 15px #fff;
+      transform: scale(1.05);
+    }
+    
+    .chat-submit-btn:active {
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Loading Animation screen -->
+  <div id="loading-overlay">
+    <div class="loader-ring"></div>
+    <div class="loader-text" id="loading-text">LOADING NEURAL MODEL...</div>
+  </div>
+
+  <!-- Header Title -->
+  <header>
+    <h1 class="system-title">AURA KHUSHI'S SERVENT</h1>
+    <div class="system-subtitle">Hand Tracking Interface</div>
+  </header>
+
+  <!-- Futuristic Glass Control Panel -->
+  <!-- Floating Subtitles/Speech Bubble at the Top Center -->
+  <div class="speech-bubble-ticker" id="subtitle-ticker">
+    <div class="subtitle-glow"></div>
+    <span class="subtitle-label">AURA:</span>
+    <span class="subtitle-text" id="subtitle-text">SYSTEM STANDBY. STANDING BY FOR INPUT.</span>
+  </div>
+
+  <!-- Futuristic Glass Control Panel -->
+  <div class="glass-panel">
+    <div class="panel-section">
+      <div class="panel-label">System Node Status</div>
+      <div class="status-row">
+        <span>3D Scene (Three.js)</span>
+        <span class="status-badge status-ok" id="status-threejs">Active</span>
+      </div>
+      <div class="status-row">
+        <span>Webcam Source</span>
+        <span class="status-badge status-warn" id="status-webcam">Pending</span>
+      </div>
+      <div class="status-row">
+        <span>Hand Landmarker</span>
+        <span class="status-badge status-warn" id="status-handtracking">Loading</span>
+      </div>
+      <div class="status-row">
+        <span>Grip Action</span>
+        <span class="status-badge status-off" id="status-grip">Released</span>
+      </div>
+      <div class="status-row">
+        <span>AI Node</span>
+        <span class="status-badge status-off" id="status-ainode">Offline</span>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">AI Model Configuration</div>
+      <select id="model-select" class="settings-select">
+        <option value="llama-3.3-70b-versatile">Llama 3.3 70B (Versatile)</option>
+        <option value="llama-3.1-8b-instant">Llama 3.1 8B (Instant)</option>
+        <option value="mixtral-8x7b-32768">Mixtral 8x7b</option>
+      </select>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">Jaw Animation Node</div>
+      <select id="jaw-mesh-select" class="settings-select">
+        <option value="squash">Procedural Squash (Entire Skull)</option>
+      </select>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">
+        <span>Pinch Sensitivity</span>
+        <span id="multiplier-value">2.5x</span>
+      </div>
+      <input type="range" class="control-slider" id="sensitivity-range" min="0.5" max="5.0" step="0.1" value="2.5">
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">Lighting Theme</div>
+      <button class="btn-toggle active" id="btn-theme-neon">Neon Eclipse</button>
+      <button class="btn-toggle" id="btn-theme-studio">Studio White</button>
+      <button class="btn-toggle" id="btn-theme-cyber">Cyber Orange</button>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-label">Webcam Feed</div>
+      <button class="btn-toggle active" id="btn-toggle-webcam">Show Video</button>
+    </div>
+  </div>
+
+  <!-- Webcam HUD display -->
+  <div class="webcam-hud-container" id="webcam-container">
+    <div class="webcam-tag">CAM_FEED_01</div>
+    <div class="webcam-scanlines"></div>
+    <div class="webcam-border-decors"></div>
+    <video id="webcam" autoplay playsinline></video>
+  </div>
+
+  <!-- Bottom Interaction prompt -->
+  <div class="interaction-prompt" id="prompt-bar">
+    Pinch your <strong>Thumb & Index finger</strong> to grab and rotate the skull.
+  </div>
+
+  <!-- Chat Input Bar at the Bottom Center -->
+  <div class="chat-container">
+    <input type="text" id="chat-input" class="chat-input" placeholder="Query AURA Neural Network..." autocomplete="off">
+    <button class="chat-submit-btn" id="chat-send-btn">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+    </button>
+  </div>
+
+  <script>
+    // Global lists for meshes
+    let meshList = [];
+    let originalRotations = [];
+    let selectedJawIndex = localStorage.getItem('selected_jaw_index') !== null ? localStorage.getItem('selected_jaw_index') : '1';
+
+    // --- 1. SETUP THREE.JS SCENE ---
+    const scene = new THREE.Scene();
+    
+    // Add nice fog to blend background color
+    scene.fog = new THREE.FogExp2(0x07070c, 0.015);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    document.body.appendChild(renderer.domElement);
+
+    // --- 💎 SYSTEM ACCENT LIGHTS (Theme Neon Eclipse by Default) ---
+    const ambientLight = new THREE.AmbientLight(0x080818, 0.5);
+    scene.add(ambientLight);
+
+    // Dynamic lights
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    keyLight.position.set(5, 8, 5);
+    scene.add(keyLight);
+
+    const leftFillLight = new THREE.PointLight(0xbd00ff, 4, 30); // Deep Purple
+    leftFillLight.position.set(-8, 2, 4);
+    scene.add(leftFillLight);
+
+    const rightRimLight = new THREE.PointLight(0x00f0ff, 5, 30); // Neon Cyan
+    rightRimLight.position.set(6, 4, -4);
+    scene.add(rightRimLight);
+
+    camera.position.set(0, 0, 6.5);
+
+    // --- 🪐 STUNNING DEBUG INDICATOR (Floating Wireframe Octahedron) ---
+    const debugGeo = new THREE.OctahedronGeometry(0.35, 1);
+    const debugMat = new THREE.MeshBasicMaterial({ 
+      color: 0x00f0ff, 
+      wireframe: true,
+      transparent: true,
+      opacity: 0.6
+    });
+    const debugObject = new THREE.Mesh(debugGeo, debugMat);
+    debugObject.position.set(-2.5, 2, 0); // Upper left corner relative to camera
+    scene.add(debugObject);
+
+    // --- 💀 LOAD THE SALAZAR SKULL ---
+    const loader = new THREE.GLTFLoader();
+    let skullModel = null;
+    let originalScale = new THREE.Vector3(1, 1, 1);
+
+    const loadingText = document.getElementById('loading-text');
+
+    loader.load('scene.gltf', function (gltf) {
+        skullModel = gltf.scene;
+        
+        // --- 🔥 ACCURATE AUTO-RESIZE & CENTER LOGIC (Math Fixed) ---
+        // 1. Calculate bounding box of the unscaled loaded model
+        const box = new THREE.Box3().setFromObject(skullModel);
+        const size = box.getSize(new THREE.Vector3());
+        
+        // 2. Set scale so the model's longest side matches our target size of 3.2 units
+        const maxDim = Math.max(size.x, size.y, size.z);
+        const scaleFactor = 3.2 / maxDim;
+        skullModel.scale.set(scaleFactor, scaleFactor, scaleFactor);
+        originalScale.copy(skullModel.scale);
+        
+        // 3. Compute scaled bounding box & scaled center in local coordinates
+        const scaledBox = new THREE.Box3().setFromObject(skullModel);
+        const scaledCenter = scaledBox.getCenter(new THREE.Vector3());
+        
+        // 4. Center the geometry exactly at the origin (0, 0, 0)
+        skullModel.position.set(-scaledCenter.x, -scaledCenter.y, -scaledCenter.z);
+
+        // Make materials look gorgeous and reactive to lights
+        meshList = [];
+        originalRotations = [];
+        const jawMeshSelect = document.getElementById('jaw-mesh-select');
+        if (jawMeshSelect) {
+          jawMeshSelect.innerHTML = `
+            <option value="squash">Procedural Squash (Entire Skull)</option>
+          `;
+        }
+        
+        let mIdx = 0;
+        skullModel.traverse((child) => {
+            if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+                if (child.material) {
+                    child.material.roughness = 0.45;
+                    child.material.metalness = 0.25;
+                }
+                
+                meshList.push(child);
+                originalRotations.push(child.rotation.clone());
+                
+                if (jawMeshSelect) {
+                  const mName = child.name || `Mesh ${mIdx}`;
+                  const mVerts = child.geometry.attributes.position ? child.geometry.attributes.position.count : 0;
+                  jawMeshSelect.innerHTML += `
+                    <option value="${mIdx}">${mName} (${mVerts} verts)</option>
+                  `;
+                }
+                mIdx++;
+            }
+        });
+        
+        if (jawMeshSelect) {
+          jawMeshSelect.value = selectedJawIndex;
+        }
+
+        scene.add(skullModel);
+        
+        // Hide loading overlay smoothly
+        const overlay = document.getElementById('loading-overlay');
+        overlay.style.opacity = '0';
+        setTimeout(() => {
+          overlay.style.display = 'none';
+        }, 800);
+        
+        console.log("--- Skull Structure Loaded Successfully ---");
+    }, function (xhr) {
+        if (xhr.total > 0) {
+          const percent = Math.round(xhr.loaded / xhr.total * 100);
+          loadingText.innerText = `LOADING NEURAL MODEL: ${percent}%`;
+        }
+    }, function (error) {
+        console.error("Error loading scene.gltf:", error);
+        loadingText.innerHTML = `<span style="color: var(--accent-red)">ERROR LOADING GLTF MODEL</span>`;
+    });
+
+    // --- 🤖 SETUP WEBCAM & MEDIAPIPE (CDN fixed to @mediapipe/hands) ---
+    const videoElement = document.getElementById('webcam');
+    const webcamBadge = document.getElementById('status-webcam');
+    const handBadge = document.getElementById('status-handtracking');
+    
+    // Sensivity settings
+    let sensitivity = 2.5;
+    const sensitivityRange = document.getElementById('sensitivity-range');
+    const sensitivityLabel = document.getElementById('multiplier-value');
+    
+    sensitivityRange.addEventListener('input', (e) => {
+      sensitivity = parseFloat(e.target.value);
+      sensitivityLabel.innerText = `${sensitivity.toFixed(1)}x`;
+    });
+
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+    
+    hands.setOptions({ 
+      maxNumHands: 1, 
+      modelComplexity: 1, 
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5 
+    });
+    
+    hands.onResults(onHandResults);
+    
+    // Hand tracking variables
+    let targetRotationY = 0;
+    let targetRotationX = 0;
+    let lastHandDetectedTime = 0;
+    
+    let isPinching = false;
+    let startHandX = 0;
+    let startHandY = 0;
+    let startRotX = 0;
+    let startRotY = 0;
+
+    // --- 🤖 GROQ AI & SPEECH SYNTHESIS SETUP ---
+    let groqModel = localStorage.getItem('groq_model') || 'llama-3.3-70b-versatile';
+
+    const modelSelect = document.getElementById('model-select');
+    const aiBadge = document.getElementById('status-ainode');
+    const jawMeshSelect = document.getElementById('jaw-mesh-select');
+
+    // AI Node is active by default because it runs securely on our proxy server
+    aiBadge.innerText = "Active";
+    aiBadge.className = "status-badge status-ok";
+    
+    modelSelect.value = groqModel;
+
+    modelSelect.addEventListener('change', (e) => {
+      groqModel = e.target.value;
+      localStorage.setItem('groq_model', groqModel);
+    });
+
+    jawMeshSelect.addEventListener('change', (e) => {
+      selectedJawIndex = e.target.value;
+      localStorage.setItem('selected_jaw_index', selectedJawIndex);
+      
+      // Reset all transformations before changing modes
+      meshList.forEach((mesh, i) => {
+        if (originalRotations[i]) {
+          mesh.rotation.copy(originalRotations[i]);
+        }
+      });
+      if (skullModel) {
+        skullModel.scale.set(originalScale.x, originalScale.y, originalScale.z);
+      }
+    });
+
+    // Speech animation variables
+    let isSpeaking = false;
+    let isAnimatingLaugh = false;
+    let mouthOpenTarget = 0;
+
+    const subtitleText = document.getElementById('subtitle-text');
+    let speechQueue = [];
+    let currentSpeechUtterance = null;
+
+    function speakText(text) {
+      // Cancel any ongoing speech
+      window.speechSynthesis.cancel();
+      speechQueue = [];
+      isSpeaking = false;
+      isAnimatingLaugh = false;
+      
+      // Parse text into speech segments and laugh segments
+      const segments = [];
+      const regex = /(\[laugh\]|\[hahaha\]|\*laughs\*|mwahaha|hahaha)/gi;
+      let lastIdx = 0;
+      let match;
+      
+      while ((match = regex.exec(text)) !== null) {
+        const textSegment = text.slice(lastIdx, match.index).trim();
+        if (textSegment) {
+          segments.push({ type: 'text', content: textSegment });
+        }
+        segments.push({ type: 'laugh', content: match[0] });
+        lastIdx = regex.lastIndex;
+      }
+      const remainingText = text.slice(lastIdx).trim();
+      if (remainingText) {
+        segments.push({ type: 'text', content: remainingText });
+      }
+      
+      speechQueue = segments;
+      playNextSegment();
+    }
+
+    function playNextSegment() {
+      if (speechQueue.length === 0) {
+        isSpeaking = false;
+        isAnimatingLaugh = false;
+        subtitleText.innerText = "SYSTEM STANDBY. STANDING BY FOR Khushi's INPUT.";
+        return;
+      }
+      
+      const segment = speechQueue.shift();
+      
+      if (segment.type === 'text') {
+        isSpeaking = true;
+        isAnimatingLaugh = false;
+        subtitleText.innerText = segment.content.toUpperCase();
+        
+        currentSpeechUtterance = new SpeechSynthesisUtterance(segment.content);
+        
+        // Lower pitch and slightly slower rate for a creepy cybernetic skeleton sound
+        currentSpeechUtterance.pitch = 0.55;
+        currentSpeechUtterance.rate = 0.92;
+        
+        // Configure standard English voices if available
+        const voices = window.speechSynthesis.getVoices();
+        const idealVoice = voices.find(v => v.lang.startsWith('en') && (v.name.toLowerCase().includes('google') || v.name.toLowerCase().includes('david') || v.name.toLowerCase().includes('male')));
+        if (idealVoice) {
+          currentSpeechUtterance.voice = idealVoice;
+        }
+
+        currentSpeechUtterance.onboundary = (event) => {
+          if (event.name === 'word') {
+            // Trigger mouth open target on word boundaries
+            mouthOpenTarget = 0.28;
+          }
+        };
+
+        currentSpeechUtterance.onend = () => {
+          isSpeaking = false;
+          playNextSegment();
+        };
+
+        currentSpeechUtterance.onerror = (err) => {
+          console.error("Speech Synthesis Error:", err);
+          isSpeaking = false;
+          playNextSegment();
+        };
+
+        window.speechSynthesis.speak(currentSpeechUtterance);
+      } else {
+        // Laugh Segment
+        isSpeaking = false;
+        isAnimatingLaugh = true;
+        subtitleText.innerText = "* EVIL LAUGHTER *";
+        
+        // Play laugh audio via TTS synthesizer with low pitch and fast rate
+        const laughText = "ha ha ha ha khushi ha mwa ha khushi ha ha khushi ";
+        const laughUtterance = new SpeechSynthesisUtterance(laughText);
+        laughUtterance.pitch = 0.35;
+        laughUtterance.rate = 1.6;
+        
+        const voices = window.speechSynthesis.getVoices();
+        const idealVoice = voices.find(v => v.lang.startsWith('en') && (v.name.toLowerCase().includes('david') || v.name.toLowerCase().includes('female')));
+        if (idealVoice) {
+          laughUtterance.voice = idealVoice;
+        }
+
+        laughUtterance.onend = () => {
+          isAnimatingLaugh = false;
+          playNextSegment();
+        };
+        
+        laughUtterance.onerror = () => {
+          isAnimatingLaugh = false;
+          playNextSegment();
+        };
+
+        window.speechSynthesis.speak(laughUtterance);
+      }
+    }
+
+    const chatInput = document.getElementById('chat-input');
+    const chatSendBtn = document.getElementById('chat-send-btn');
+
+    async function sendQuery() {
+      const query = chatInput.value.trim();
+      if (!query) return;
+      
+      chatInput.value = "";
+      subtitleText.innerText = "AURA IS COMPILING RESPONSE...";
+      aiBadge.innerText = "Thinking";
+      aiBadge.className = "status-badge status-warn";
+      
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            query: query,
+            model: groqModel
+          })
+        });
+        
+        if (!response.ok) {
+          throw new Error(`Server Proxy API Error: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        const reply = data.choices[0].message.content;
+        
+        aiBadge.innerText = "Active";
+        aiBadge.className = "status-badge status-ok";
+        
+        speakText(reply);
+        
+      } catch (err) {
+        console.error("Query Error:", err);
+        aiBadge.innerText = "Error";
+        aiBadge.className = "status-badge status-off";
+        subtitleText.innerHTML = `<span style="color: var(--accent-red)">ERROR COMPILED: ${err.message}</span>`;
+      }
+    }
+
+    chatSendBtn.addEventListener('click', sendQuery);
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        sendQuery();
+      }
+    });
+
+    // Initialize camera
+    navigator.mediaDevices.getUserMedia({ 
+      video: { width: 320, height: 240, facingMode: "user" } 
+    }).then((stream) => {
+      videoElement.srcObject = stream;
+      videoElement.addEventListener('loadedmetadata', () => {
+        videoElement.play();
+        webcamBadge.innerText = "Connected";
+        webcamBadge.className = "status-badge status-ok";
+      });
+      
+      // Promise lock to prevent multiple frames from running in parallel, resolving performance lag
+      let isProcessing = false;
+      const track = async () => {
+        if (videoElement.readyState === videoElement.HAVE_ENOUGH_DATA && !isProcessing) {
+            isProcessing = true;
+            try {
+                await hands.send({ image: videoElement });
+            } catch (err) {
+                console.error("MediaPipe inference error:", err);
+            }
+            isProcessing = false;
+        }
+        requestAnimationFrame(track);
+      };
+      track();
+    }).catch(err => {
+        console.error("Webcam access error:", err);
+        webcamBadge.innerText = "Blocked";
+        webcamBadge.className = "status-badge status-off";
+        alert("Camera block detected! Enable access and refresh the page.");
+    });
+
+    // Handle MediaPipe startup status
+    hands.initialize().then(() => {
+      handBadge.innerText = "Loaded";
+      handBadge.className = "status-badge status-ok";
+    }).catch(err => {
+      console.error("MediaPipe init error:", err);
+      handBadge.innerText = "Failed";
+      handBadge.className = "status-badge status-off";
+    });
+
+    // --- 🖐️ MAP FINGER PINCH TO 3D ROTATION ---
+    function onHandResults(results) {
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const hand = results.multiHandLandmarks[0];
+        
+        // Landmark 4: Thumb Tip, Landmark 8: Index Tip
+        const thumbTip = hand[4];
+        const indexTip = hand[8];
+        
+        // Calculate Euclidean distance in 3D space
+        const distance = Math.sqrt(
+          Math.pow(thumbTip.x - indexTip.x, 2) +
+          Math.pow(thumbTip.y - indexTip.y, 2) +
+          Math.pow(thumbTip.z - indexTip.z, 2)
+        );
+        
+        // A pinch is detected if the distance falls below the threshold (0.05)
+        const pinchThreshold = 0.05;
+        const currentPinch = distance < pinchThreshold;
+        
+        if (currentPinch) {
+          if (!isPinching) {
+            // Just started pinching: Capture anchors
+            isPinching = true;
+            startHandX = indexTip.x;
+            startHandY = indexTip.y;
+            if (skullModel) {
+              startRotX = skullModel.rotation.x;
+              startRotY = skullModel.rotation.y;
+            }
+          } else {
+            // Dragging: Update target rotation relative to anchor position
+            const deltaX = indexTip.x - startHandX;
+            const deltaY = indexTip.y - startHandY;
+            
+            // Map movement to rotation. 
+            // Multiplying by 3 makes the movement span comfortable for a desk environment.
+            targetRotationY = startRotY - deltaX * (sensitivity * 3.0);
+            targetRotationX = startRotX + deltaY * (sensitivity * 3.0);
+          }
+          
+          // Visual feedback on the debug floating object (change to Purple and spin faster)
+          debugMat.color.setHex(0xbd00ff);
+          
+          const gripBadge = document.getElementById('status-grip');
+          if (gripBadge) {
+            gripBadge.innerText = "Grabbed";
+            gripBadge.className = "status-badge status-grip-pinch";
+          }
+        } else {
+          isPinching = false;
+          
+          // Revert visual feedback (change to Cyan)
+          debugMat.color.setHex(0x00f0ff);
+          
+          const gripBadge = document.getElementById('status-grip');
+          if (gripBadge) {
+            gripBadge.innerText = "Released";
+            gripBadge.className = "status-badge status-off";
+          }
+        }
+
+        // Update tracking status
+        lastHandDetectedTime = Date.now();
+        handBadge.innerText = "Active";
+        handBadge.className = "status-badge status-ok";
+      }
+    }
+
+    // --- 🔄 ANIMATION LOOP ---
+    const clock = new THREE.Clock();
+    
+    function animate() {
+      requestAnimationFrame(animate);
+      
+      const elapsedTime = clock.getElapsedTime();
+      
+      // 1. Animate Debug Wireframe Object
+      const spinMultiplier = isPinching ? 2.5 : 1.0;
+      debugObject.rotation.x = elapsedTime * 0.5 * spinMultiplier;
+      debugObject.rotation.y = elapsedTime * 0.8 * spinMultiplier;
+      // Hover up and down
+      debugObject.position.y = 2.0 + Math.sin(elapsedTime * 2.0) * 0.15;
+
+      // 2. Smoothly rotate the Skull Model towards target coordinates
+      if (skullModel) {
+        // Linear interpolation (lerp) for liquid-smooth physics
+        skullModel.rotation.y += (targetRotationY - skullModel.rotation.y) * 0.12;
+        
+        let baseRotX = targetRotationX;
+        
+        // Compute mouth opening target
+        let openAmount = 0;
+        if (isAnimatingLaugh) {
+          openAmount = Math.abs(Math.sin(elapsedTime * 18.0)) * 0.22;
+        } else if (isSpeaking) {
+          mouthOpenTarget = THREE.MathUtils.lerp(mouthOpenTarget, 0, 0.08); // decay
+          openAmount = mouthOpenTarget + (Math.sin(elapsedTime * 20.0) > 0.8 ? 0.06 : 0);
+        }
+
+        // Apply animations based on Jaw Mode
+        if (selectedJawIndex === 'squash') {
+          // Mode 1: Squash and stretch (scale)
+          if (isAnimatingLaugh) {
+            skullModel.rotation.y += Math.sin(elapsedTime * 30.0) * 0.06;
+            skullModel.rotation.x = baseRotX - 0.25 + Math.cos(elapsedTime * 25.0) * 0.08;
+            skullModel.scale.y = originalScale.y * (1.0 + openAmount);
+          } else if (isSpeaking) {
+            skullModel.rotation.x += (baseRotX + Math.sin(elapsedTime * 8.0) * 0.05 - skullModel.rotation.x) * 0.12;
+            skullModel.scale.y = originalScale.y * (1.0 + openAmount);
+          } else {
+            skullModel.rotation.x += (baseRotX - skullModel.rotation.x) * 0.12;
+            skullModel.scale.y = originalScale.y;
+          }
+          
+          // Reset child mesh rotations
+          meshList.forEach((mesh, i) => {
+            if (originalRotations[i]) {
+              mesh.rotation.copy(originalRotations[i]);
+            }
+          });
+        } else {
+          // Mode 2: Rotate specific sub-mesh (Jaw)
+          skullModel.scale.y = originalScale.y; // reset scale to normal
+          
+          if (isAnimatingLaugh) {
+            skullModel.rotation.y += Math.sin(elapsedTime * 30.0) * 0.06;
+            skullModel.rotation.x = baseRotX - 0.25 + Math.cos(elapsedTime * 25.0) * 0.08;
+          } else if (isSpeaking) {
+            skullModel.rotation.x += (baseRotX + Math.sin(elapsedTime * 8.0) * 0.05 - skullModel.rotation.x) * 0.12;
+          } else {
+            skullModel.rotation.x += (baseRotX - skullModel.rotation.x) * 0.12;
+          }
+          
+          // Apply rotation offset to the selected jaw mesh, reset others
+          const jawIdx = parseInt(selectedJawIndex);
+          meshList.forEach((mesh, i) => {
+            if (originalRotations[i]) {
+              if (i === jawIdx) {
+                mesh.rotation.x = originalRotations[i].x + openAmount;
+              } else {
+                mesh.rotation.copy(originalRotations[i]);
+              }
+            }
+          });
+        }
+
+        // Add subtle breathing motion
+        if (!isAnimatingLaugh) {
+          skullModel.position.y = (- (3.2 / Math.max(3.2, 3.2)) / 2) + Math.sin(elapsedTime * 1.5) * 0.08;
+        } else {
+          // Shaking position during laugh
+          skullModel.position.y = (- (3.2 / Math.max(3.2, 3.2)) / 2) + Math.sin(elapsedTime * 1.5) * 0.08 + Math.sin(elapsedTime * 35.0) * 0.03;
+        }
+      }
+      
+      // 3. Monitor hand tracking status (timeout after 1 second of no updates)
+      if (Date.now() - lastHandDetectedTime > 1000) {
+        if (handBadge.innerText === "Active") {
+          handBadge.innerText = "Searching";
+          handBadge.className = "status-badge status-warn";
+        }
+      }
+      
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // --- 🔄 RESPONSIVE WINDOW resizing ---
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- 🎨 UI INTERACTIONS AND THEMES ---
+    
+    // Web Cam Toggle
+    const webcamContainer = document.getElementById('webcam-container');
+    const btnToggleWebcam = document.getElementById('btn-toggle-webcam');
+    
+    btnToggleWebcam.addEventListener('click', () => {
+      webcamContainer.classList.toggle('hidden');
+      const isHidden = webcamContainer.classList.contains('hidden');
+      btnToggleWebcam.innerText = isHidden ? "Hide Video" : "Show Video";
+      btnToggleWebcam.classList.toggle('active', !isHidden);
+    });
+
+    // Theme Selector Buttons
+    const btnThemeNeon = document.getElementById('btn-theme-neon');
+    const btnThemeStudio = document.getElementById('btn-theme-studio');
+    const btnThemeCyber = document.getElementById('btn-theme-cyber');
+
+    function resetActiveTheme() {
+      btnThemeNeon.classList.remove('active');
+      btnThemeStudio.classList.remove('active');
+      btnThemeCyber.classList.remove('active');
+    }
+
+    btnThemeNeon.addEventListener('click', () => {
+      resetActiveTheme();
+      btnThemeNeon.classList.add('active');
+      
+      // Neon Eclipse lights
+      keyLight.color.setHex(0xffffff);
+      keyLight.intensity = 1.2;
+      leftFillLight.color.setHex(0xbd00ff); // Magenta
+      leftFillLight.intensity = 4;
+      rightRimLight.color.setHex(0x00f0ff); // Cyan
+      rightRimLight.intensity = 5;
+      
+      debugMat.color.setHex(0x00f0ff);
+      scene.fog.color.setHex(0x07070c);
+      renderer.setClearColor(0x07070c, 0);
+    });
+
+    btnThemeStudio.addEventListener('click', () => {
+      resetActiveTheme();
+      btnThemeStudio.classList.add('active');
+      
+      // Minimal Studio White lights
+      keyLight.color.setHex(0xffffff);
+      keyLight.intensity = 1.6;
+      leftFillLight.color.setHex(0xffffff); // White fill
+      leftFillLight.intensity = 2;
+      rightRimLight.color.setHex(0xcccccc); // Light grey rim
+      rightRimLight.intensity = 2.5;
+      
+      debugMat.color.setHex(0xffffff);
+      scene.fog.color.setHex(0x0d0d12);
+      renderer.setClearColor(0x0d0d12, 0);
+    });
+
+    btnThemeCyber.addEventListener('click', () => {
+      resetActiveTheme();
+      btnThemeCyber.classList.add('active');
+      
+      // Cyberpunk Orange & Teal lights
+      keyLight.color.setHex(0xff5500); // Orange
+      keyLight.intensity = 2.0;
+      leftFillLight.color.setHex(0xffaa00); // Golden fill
+      leftFillLight.intensity = 3;
+      rightRimLight.color.setHex(0x00ffff); // Teal rim
+      rightRimLight.intensity = 6;
+      
+      debugMat.color.setHex(0xff5500);
+      scene.fog.color.setHex(0x0a0502);
+      renderer.setClearColor(0x0a0502, 0);
+    });
+  </script>
+</body>
+</html>
